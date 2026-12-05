@@ -1,2 +1,2 @@
-scripts/images/*.msry filter=lfs diff=lfs merge=lfs -text
-scripts/images/*.tif filter=lfs diff=lfs merge=lfs -text
+H30/images/*.msry filter=lfs diff=lfs merge=lfs -text
+H30/images/*.tif filter=lfs diff=lfs merge=lfs -text
