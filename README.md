@@ -5,6 +5,7 @@ analysis behind the paper **[“Spatial resolution and point spread function of
 high-resolution scanning SQUID microscopy probes”](https://arxiv.org/abs/2607.17414)**.
 The simulations model the magnetic response of SQUID-on-lever (SOL) probes and
 support the study of spatial resolution and point spread functions (PSFs).
+We do not include the actual simualation files as these are several GBITEs. The included scripts are enough to regenerate everything, even though computationally expensive.
 
 ## Repository layout
 
