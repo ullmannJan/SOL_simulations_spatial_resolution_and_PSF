@@ -3,158 +3,213 @@
 This repository contains scripts and supporting files for the simulations and
 analysis behind the paper **[“Spatial resolution and point spread function of
 high-resolution scanning SQUID microscopy probes”](https://arxiv.org/abs/2607.17414)**.
-The workflow models the magnetic response of SQUID-on-lever (SOL) probes and
-prepares simulation results for spatial-resolution and point-spread-function
-(PSF) analysis.
+The simulations model the magnetic response of SQUID-on-lever (SOL) probes and
+support the study of spatial resolution and point spread functions (PSFs).
 
-The scripts here orchestrate the workflow; much of the reusable geometry,
-Khapaev-format, and spatial-resolution functionality is provided by
-[`evalsquid`](https://github.com/ullmannJan/evalsquid). The scripts call that
-package rather than reimplementing those operations locally.
+## Repository layout
 
-## Workflow at a glance
+The two top-level simulation folders correspond to the two simulation families
+discussed in the paper:
 
-1. **Build 3D-MLSI configuration files** with `scripts/create_configs.py`.
-2. **Run the simulations** with `scripts/run_khapaev.py` and the external
-   `khapaev_runner` library.
-3. **Calculate magnetic fields (H fields)** with `scripts/run_calcH.py`.
-4. **Collect and transform simulation outputs** into an HDF5 file with
-   `scripts/create_h5.py`.
-5. **Analyze or reorganize the HDF5 data** with scripts such as
-   `scripts/evaluate_h5.py`; calculate effective areas with
-   `scripts/get_effective_areas.py`.
+| Folder | Purpose |
+| --- | --- |
+| [`generic/`](generic/) | General cantilever simulations, including a sweep of SQUID diameters and cantilever tilt/distance conditions. |
+| [`H30/`](H30/) | Simulations for the specific H30 probe geometry, including the detailed geometry and associated measurement images. |
+| [`point_spread_function/`](point_spread_function/) | Python and MATLAB Landweber-iteration implementations for reconstructing a response from measured and simulated signals. |
 
-The scripts contain project-specific input and output paths and simulation
-parameters. Update those values to match your local setup and generated files
-before running a stage.
+Both folders contain scripts for preparing solver configurations, running
+3D-MLSI, and processing H-field results. Their geometries, parameters, and
+expected directory layouts differ, so use the scripts in the relevant folder
+as a set rather than mixing scripts between the two workflows.
+
+Other repository files:
+
+- `generic/configs/` contains the general cantilever setup files.
+- `H30/geometry/` contains the geometry fragments used to construct the H30
+  setup.
+- `H30/configs/` contains an H30 configuration and associated solver output
+  files.
+- `H30/images/` contains TIFF images and `.msry` measurement files associated
+  with the paper. These are not inputs to the simulation scripts.
+- `point_spread_function/` contains the Python and MATLAB implementations
+  discussed below.
+- `.gitattributes` configures Git LFS for the TIFF and `.msry` files under
+  `H30/images/`.
+
+## Workflow
+
+The intended pipeline follows the paper's two simulation families:
+
+1. **Create 3D-MLSI configuration files** using the folder-specific
+   configuration-generation script.
+2. **Run the simulations** using `khapaev_runner` and the proprietary
+   3D-MLSI executable.
+3. **Calculate H fields** at the distances and angles specified by each
+   folder's `run_calcH.py`.
+4. **Convert the generated H-field files to HDF5** using the folder-specific
+   `create_h5.py`.
+5. **Perform downstream PSF and spatial-resolution analysis.** The simulation
+   conversion and spatial-resolution helpers are primarily in
+   [`evalsquid`](https://github.com/ullmannJan/evalsquid). The
+   `point_spread_function/` folder contains Landweber-iteration scripts for
+   estimating a response from measured and simulated signals.
+
+Many inputs and output paths are set directly in the scripts. Review these
+settings before running them. In particular, some current paths do not line up
+with the checked-in folder layout; details are noted in the relevant sections
+below.
 
 ## Software and external requirements
 
-- Python with NumPy and the project utilities from
-  [`evalsquid`](https://github.com/ullmannJan/evalsquid). The `create_h5.py`
-  and `evaluate_h5.py` scripts also use `h5py`; `evaluate_h5.py` imports
-  Matplotlib.
+- Python with NumPy, `h5py`, Matplotlib, and the project utilities from
+  [`evalsquid`](https://github.com/ullmannJan/evalsquid). The scripts use
+  `evalsquid` for Khapaev/3D-MLSI configuration handling, geometry utilities,
+  tilted-cantilever scan generation, metadata handling, and conversion of
+  simulation results to HDF5. The PSF Python implementation can optionally
+  use CuPy for GPU computation; it falls back to NumPy when CuPy is unavailable.
+- MATLAB is required to run the `.m` implementation.
 - **3D-MLSI** (`khapaev/3D-MLSI`) is proprietary software and is not included
-  here. Access to an installed, licensed copy is required to run the
-  simulations.
+  here. An installed, licensed copy is required to run the simulations and
+  field calculations.
 - **`khapaev_runner`** is an external, non-public library used to launch
-  3D-MLSI and its H-field calculations. It is not included in this repository.
-  Its installation and API are not documented here; the runner calls shown in
-  the scripts reflect the original workflow.
+  3D-MLSI. It is not included in this repository.
 - [`measury`](https://github.com/ullmannJan/measury) is the companion project
-  for working with measurement images/data. The `scripts/images/` directory
-  contains image and `.msry` files associated with the paper.
+  for working with the `.msry` measurement files.
 
 This repository does not include 3D-MLSI, `khapaev_runner`, or a general
 installation/bootstrap script. Check the linked project documentation and your
 local access arrangements for setup details.
 
-## Scripts and inputs
+## General cantilever simulations — `generic/`
 
-### 1. Create solver configurations — `scripts/create_configs.py`
+These are the general simulations of cantilever response, separate from the
+specific H30 geometry and data.
 
-Creates 3D-MLSI configuration text files for the parameter combinations
-specified in the script. It uses `evalsquid.khapaev` to:
+### `generic/create_config.py`
 
-- read and combine the geometry files matching `scripts/geometry/0*.txt`;
-- construct the layered polygon and elliptical hole geometry; and
-- write the solver configuration via `create_config_file`.
+Generates 11-layer reduced-terminal SQUID configuration files through
+`evalsquid.khapaev.khapaev_matlab.create_3cjj_squid_config`. The script sweeps
+SQUID diameters of 0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, and 0.4 µm and
+writes the resulting `.txt` files into `generic/configs/`. The directory is
+created if needed.
 
-The current script uses the three geometry fragments in `scripts/geometry/`,
-flips the geometry's y coordinates, and sets parameters such as layer count,
-thickness, hole radius, London penetration depth, and height. These values,
-the parameter lists, and the output folder (`scripts/configs2/`) are defined in
-the script itself. The output folder is not included in this repository.
+### `generic/run_khapaev.py`
 
-### 2. Run the 3D-MLSI simulations — `scripts/run_khapaev.py`
+Passes `generic/configs/` to `khapaev_runner` to run the generated
+configurations. It sets the 3D-MLSI installation path, configuration extension,
+logging option, and worker count in the script. Change the hard-coded solver
+path to your local installation before running.
 
-Uses `khapaev_runner` to run the configurations in `scripts/configs2/`.
-The script configures the solver executable location, the `.txt` configuration
-extension, result logging, and the number of workers before calling
-`kr.run(...)`.
+### `generic/run_calcH.py`
 
-Set `kr.setup.khapaev_path` to the location of your 3D-MLSI installation. The
-file currently contains two assignments to that setting; the second assignment
-is the effective one in Python. `khapaev_runner` and 3D-MLSI must both be
-available in your environment for this stage to run. The runner's output
-directory is used as input by the next stage.
+Sweeps cantilever distances and angles for simulation result directories under
+`generic/configs/results/`. For each setup it uses `evalsquid` to prepare a
+tilted-cantilever H-field scan and metadata, then starts the H-field
+calculation using `khapaev_runner`. The current parameter sweep uses angles of
+0° and 10° and distances from approximately 0.0025 to 0.2 µm.
 
-### 3. Calculate H fields — `scripts/run_calcH.py`
+**Current script issue:** the script assigns `subfix = script_directory.name`,
+but `script_directory` is not defined; the defined variable is `script_dir`.
+Correct this name before running the script.
 
-Finds simulation result directories matching `scripts/results/sim_*`, writes a
-`heights2.Hpl` sampling file in each directory with `evalsquid.khapaev`'s
-`create_hpl_file`, then launches `khapaev_runner`'s H-field calculation for
-each simulation. It waits for all launched processes to finish.
+### `generic/create_h5.py`
 
-The scan bounds, grid spacing, and list of heights are specified in the script.
-It also sets the 3D-MLSI installation path; update that path and the expected
-`results` directory if they differ on your machine.
+Reads simulation directories under `generic/configs/results/` and collects
+matching H-field result files from each directory's
+`calcH_<simulation-name>/` folder. For each setup, it creates separate HDF5
+files for the configured 0° and 10° angles under `generic/results/`, grouped in
+folders named `h5_<simulation-name>`.
 
-### 4. Build an HDF5 summary — `scripts/create_h5.py`
+It records the setup text as an HDF5 attribute and uses
+`evalsquid.spatial_resolution.simulation_file_to_h5` to load and convert each
+matching result. That helper performs the common per-simulation HDF5
+preparation; this script handles the parameter/angle selection and output
+organization.
 
-Reads `*.hpt.dat` files from the `calcH/` subdirectory of the configured
-simulation directory and writes one HDF5 file containing a group per input
-result. The script currently expects
-`scripts/sim_3cjj_pb_3_Imod_um_0.1/` and writes an HDF5 file with the same
-directory name there.
+## H30 simulations — `H30/`
 
-For each H-field result, it uses `evalsquid.spatial_resolution` and
-`evalsquid.khapaev` to load metadata and format the field data. It then derives
-the scan coordinates relative to the tilted SQUID plane and calculates the
-coupling factors for x, y, and z directions, a dipole field, and its component
-along the cantilever angle.
+This branch of the workflow builds on the specific H30 cantilever geometry and
+its measurement context.
 
-Each result group contains datasets for `x' [m]`, `y' [m]`, the coupling factor,
-the dipole field, and the dipole field projected along the cantilever angle.
-Metadata read from the corresponding result file is stored as group
-attributes. Dataset names and units are included in the HDF5 keys. This script
-does not create a PSF dataset; later analysis can add or consume PSF data.
+### `H30/create_configs.py`
 
-### 5. Analyze or reshape HDF5 results
+Uses `evalsquid.khapaev` geometry helpers to combine the fragments in
+`H30/geometry/` into a layered 3D-MLSI geometry, including the SQUID hole, and
+writes a configuration under `H30/configs3/`. The current parameters specify
+an 11-layer cantilever, one thickness, a detailed tip geometry, and a
+corresponding H30 SQUID radius. Edit the values in the script to generate a
+different configuration. The `configs3/` output folder is not currently
+present in the repository.
 
-#### `scripts/evaluate_h5.py`
+### `H30/run_khapaev.py`
 
-An example of a downstream analysis/collection step rather than a general
-command-line tool. It selects groups whose names contain `10°` from the
-configured input HDF5 file, reads the angle-dependent field, coupling, and
-`PSF` datasets, and writes those arrays into a separate HDF5 file. It expects
-the input groups to already contain those datasets and the selected arrays to
-have shape `400 × 400`. Adjust the input/output paths and selection to match
-your data.
+Runs configurations from `H30/configs3/` with `khapaev_runner`. It sets the
+3D-MLSI path, `.txt` extension, logging option, and worker count in the script.
+Update the hard-coded solver path and ensure the generated configuration folder
+exists before running.
 
-The calculation and analysis building blocks, including spatial-resolution
-helpers, belong primarily to [`evalsquid`](https://github.com/ullmannJan/evalsquid);
-this script shows one project-specific way to use results stored in HDF5.
+### `H30/run_calcH.py`
 
-#### `scripts/get_effective_areas.py`
+Prepares tilted-cantilever H-field scans for selected H30 simulation results.
+The script selects configurations containing `11_t_0.05_ah_0.0025`, calculates
+the probe-to-plane distances at 10°, creates scan files and metadata through
+`evalsquid.spatial_resolution`, and launches the field calculations through
+`khapaev_runner`. Its current grid spans ±0.75 µm with 600 steps in each
+direction.
 
-Reads solver configuration files under `scripts/configs/results/`, obtains the
-applied field `bn` with `evalsquid.khapaev.load_setup_file`, and extracts the
-reported fluxoids from each solver log. It prints the mean effective area
-(`A_eff`, in µm²) and its equivalent circular diameter (`d_eff`, in nm).
-The expected configuration and log files must already exist in the layout
-assumed by the script.
+### `H30/create_h5.py`
 
-## Geometry and image files
+Uses `evalsquid.spatial_resolution.simulation_file_to_h5` to convert matching
+10° H-field files into HDF5. It filters for the H30 configuration and scans
+each selected simulation directory for files under a
+`calcH_H30_2.5nm_shift/` directory. The generated HDF5 files are placed in
+`H30/h5_H30_2.5nm_shift/`.
 
-- `scripts/geometry/` contains the text geometry fragments combined by
-  `create_configs.py`.
-- `scripts/images/` contains TIFF images and `.msry` measurement files
-  associated with the paper. `.msry` files are intended for use with
-  [`measury`](https://github.com/ullmannJan/measury); they are not inputs to the
-  simulation scripts described above.
+**Path note:** the current H30 H-field and HDF5 scripts search
+`../configs/` relative to `H30/`, which means a `configs/` directory at the
+repository root. The checked-in H30 configuration and result files are under
+`H30/configs/`. Align these script paths with the actual simulation output
+location before running the H30 field-calculation or HDF5 stages.
+
+## Point-spread-function reconstruction — `point_spread_function/`
+
+This folder contains two Landweber-iteration implementations intended to
+estimate `G` from the relation `F = R * G`:
+
+- `landweber_iteration_optimized.py` defines `landweber_iteration(...)`. It
+  uses NumPy and optionally CuPy, and returns a dictionary with the estimated
+  Fourier-space result (`G`), the final iterate (`G_final`), the spatial
+  result (`Gshape`), the reconstructed signal, frequency grids, and deviation
+  information. Its arguments include the coordinate grids `X` and `Y`, the
+  input and response arrays `F_in` and `R_in`, iteration controls, and GPU and
+  normalization options.
+- `landweber_iteration_v4.m` declares a MATLAB function named
+  `landweber_iteration_v2(X,Y,F_in,R_in,opt)`. It accepts options in `opt`
+  and returns the analogous results in a structure.
+
+Matlab was used for identifying the PSF.
+
+## Images and measurement data
+
+The files in `H30/images/` are related to the H30 probe and the paper's
+measurement context. The TIFF files are image assets; the `.msry` files are
+measurement data intended for use with [`measury`](https://github.com/ullmannJan/measury).
+They are separate from the solver configuration and H-field processing
+pipeline.
+
+The image files are tracked with Git LFS. A local Git LFS installation is
+required to check out their full contents.
 
 ## Reproducibility notes
 
-- Run the stages in order, and check each stage's output before proceeding.
-- The scripts are research workflow examples, not parameterized command-line
-  applications. Paths, parameter values, and expected directory structures are
-  currently set in the source files.
-- The configuration generator, simulation runner, H-field calculation, HDF5
-  conversion, and analysis stages have distinct inputs and outputs. In
-  particular, the `results` and HDF5 directory names expected by the scripts
-  may need to be aligned with the output produced by your runner.
-- The scripts and files in this repository do not by themselves guarantee a
-  complete end-to-end rerun: proprietary 3D-MLSI and the non-public
-  `khapaev_runner` are external dependencies.
-
+- Run the configuration, simulation, H-field, and HDF5 stages in sequence,
+  using the scripts from either `generic/` or `H30/` as appropriate.
+- The scripts are research workflow scripts, not command-line tools with
+  configurable arguments. Paths, parameter lists, solver settings, and output
+  naming are currently defined in the source files.
+- The `khapaev_runner` output directory layout must agree with the paths
+  expected by the H-field and HDF5 scripts.
+- Check the path notes and the `generic/run_calcH.py` variable-name issue above
+  before attempting a full rerun.
+- Because 3D-MLSI is proprietary and `khapaev_runner` is not included, this
+  repository alone does not provide a complete end-to-end rerun environment.
