@@ -1,4 +1,9 @@
-# SOL spatial resolution and point spread function
+# SOL spatial resolution and point spread function 
+
+> [!WARNING]
+> **Work in progress.** This repository is still under development. Scripts,
+> documentation, and folder layout may be incomplete and may change without
+> notice.
 
 This repository contains scripts and supporting files for the simulations and
 analysis behind the paper **[“Spatial resolution and point spread function of
