@@ -22,8 +22,9 @@ discussed in the paper:
 | [`generic/`](generic/) | General cantilever simulations, including a sweep of SQUID diameters and cantilever tilt/distance conditions. |
 | [`H30/`](H30/) | Simulations for the specific H30 probe geometry, including the detailed geometry and associated measurement images. |
 | [`point_spread_function/`](point_spread_function/) | Python and MATLAB Landweber-iteration implementations for reconstructing a response from measured and simulated signals. |
+| [`plots/`](plots/) | Scripts and data that generate Figures 2–9 of the paper, with one subfolder per figure. |
 
-Both folders contain scripts for preparing solver configurations, running
+Both simulation folders contain scripts for preparing solver configurations, running
 3D-MLSI, and processing H-field results. Their geometries, parameters, and
 expected directory layouts differ, so use the scripts in the relevant folder
 as a set rather than mixing scripts between the two workflows.
@@ -40,7 +41,7 @@ Other repository files:
 - `point_spread_function/` contains the Python and MATLAB implementations
   discussed below.
 - `.gitattributes` configures Git LFS for the TIFF and `.msry` files under
-  `H30/images/`.
+  `H30/images/` and for the HDF5 and image files under `plots/`.
 
 ## Workflow
 
@@ -194,6 +195,42 @@ estimate `G` from the relation `F = R * G`:
   and returns the analogous results in a structure.
 
 Matlab was used for identifying the PSF.
+
+## Figures of the paper — `plots/`
+
+Each subfolder `plots/figure_0X/` contains the script of one figure and a
+`data/` folder with everything that the script needs. Run a script from any
+location; it writes `figure_0X.pdf` next to itself:
+
+```
+python plots/figure_02/figure_02.py
+```
+
+| Folder | Content of the figure |
+| --- | --- |
+| [`figure_02/`](plots/figure_02/) | Geometry, magnetic flux, dipole field, and PSF of the generic SOL. |
+| [`figure_03/`](plots/figure_03/) | Comparison of criteria for the spatial resolution. |
+| [`figure_04/`](plots/figure_04/) | Flux and PSF at different heights. |
+| [`figure_05/`](plots/figure_05/) | Flux, field, and PSF for dipoles along x, y, and z. |
+| [`figure_06/`](plots/figure_06/) | Width of the PSF as a function of the height. |
+| [`figure_07/`](plots/figure_07/) | Simulated and measured response of the H30 probe to a skyrmion. |
+| [`figure_08/`](plots/figure_08/) | Width of the coupling factor for different SQUID diameters. |
+| [`figure_09/`](plots/figure_09/) | Width of the coupling factor for different London penetration depths. |
+
+Figure 1 is a drawing and has no script. `common.py` and `paper.mplstyle`
+contain the helpers and the Matplotlib style shared by all figures.
+
+The scripts require NumPy, Matplotlib, `h5py`, Pillow, `evalsquid`, and a LaTeX
+installation with `siunitx`, because Matplotlib typesets all text with LaTeX.
+
+The data files are reduced versions of the full simulation results:
+
+- **Figures 2–5 and 7:** only the displayed maps, at full resolution and
+  precision. All PSFs are divided by the pixel area and are dimensionless.
+- **Figure 6:** for each height, the linecuts through the center of the PSF, its
+  maximum, and its integral (the effective area).
+- **Figures 8 and 9:** the widths that were already extracted from the simulated
+  coupling factors.
 
 ## Images and measurement data
 

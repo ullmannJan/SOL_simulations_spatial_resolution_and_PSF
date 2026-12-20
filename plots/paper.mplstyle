@@ -1,0 +1,41 @@
+# Matplotlib style shared by all figures of the paper.
+
+# Output
+savefig.dpi             : 300
+savefig.format          : pdf
+
+# Text is typeset with LaTeX; siunitx provides the units
+text.usetex             : True
+text.latex.preamble     : \usepackage[utf8]{inputenc} \usepackage{amsfonts} \usepackage{amsmath} \usepackage{amssymb} \usepackage{siunitx}
+font.family             : serif
+font.size               : 10
+axes.labelsize          : 10
+axes.titlesize          : 10
+xtick.labelsize         : 8
+ytick.labelsize         : 8
+legend.fontsize         : 8
+legend.title_fontsize   : 10
+
+# Ticks on all four sides, pointing inwards
+xtick.top               : True
+ytick.right             : True
+xtick.minor.visible     : True
+ytick.minor.visible     : True
+xtick.direction         : in
+ytick.direction         : in
+xtick.major.size        : 6
+ytick.major.size        : 6
+xtick.minor.size        : 3
+ytick.minor.size        : 3
+
+# Line widths
+xtick.major.width       : 0.6
+ytick.major.width       : 0.6
+xtick.minor.width       : 0.6
+ytick.minor.width       : 0.6
+axes.linewidth          : 0.6
+lines.linewidth         : 1.0
+lines.markeredgewidth   : 0.6
+
+# Legend
+legend.handletextpad    : 0.2
